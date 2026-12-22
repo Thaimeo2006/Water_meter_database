@@ -6,14 +6,13 @@ from ultis import get_db
 from starlette.background import BackgroundTasks
 from database import MeterRecord
 from ultis import cleanup_temp_file
+from config import AI_TOKEN
+import secrets
 import tempfile
 import zipfile
 import os
 import io
 import csv
-
-with open("password/token_for_ai_dev.txt", "r") as f:
-    AI_TOKEN = f.read().strip()
 
 router = APIRouter(
     prefix="/AI-dev",
@@ -27,7 +26,7 @@ async def export_ai_dataset(
     db: Session = Depends(get_db)
 ):
     #Check token
-    if ai_token != AI_TOKEN:
+    if not secrets.compare_digest(ai_token, AI_TOKEN):
         raise HTTPException(status_code=401, detail="Invalid token")
 
     #Manual records (ability 3) have no image, not for AI training

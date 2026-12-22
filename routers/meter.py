@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query, HTTPException, Form
 from database import Customer, Meter, MeterRecord
-from sqlalchemy import func
+from sqlalchemy import func, case
 from sqlalchemy.orm import Session
 from ultis import check_user, get_db
 from config import DEFAULT_LIMIT_NEARBY_METERS, DEFAULT_RADIUS_M, TIME_ZONE
@@ -10,6 +10,25 @@ router = APIRouter(
     prefix="/meter",
     tags=["Find nearby meters from user location"]
 )
+
+def build_distance_expr(latitude: float, longitude: float):
+    """Spherical Law of Cosines distance in meters, clamped to [-1, 1] to avoid SQL Server ACOS domain errors."""
+    lat_rad = func.radians(latitude)
+    lon_rad = func.radians(longitude)
+
+    db_lat_rad = func.radians(Meter.latitude)
+    db_lon_rad = func.radians(Meter.longitude)
+
+    cos_val = (
+        func.sin(lat_rad) * func.sin(db_lat_rad) +
+        func.cos(lat_rad) * func.cos(db_lat_rad) * func.cos(db_lon_rad - lon_rad)
+    )
+    clamped_cos = case(
+        (cos_val > 1.0, 1.0),
+        (cos_val < -1.0, -1.0),
+        else_=cos_val
+    )
+    return 6371000.0 * func.acos(clamped_cos)
 
 @router.get("/nearby")
 async def serve_nearby_meters(
@@ -29,16 +48,7 @@ async def serve_nearby_meters(
     )
     
     #Spherical Law of Cosines Function (to M)
-    lat_rad = func.radians(latitude)
-    lon_rad = func.radians(longitude)
-
-    db_lat_rad = func.radians(Meter.latitude)
-    db_lon_rad = func.radians(Meter.longitude)
-    
-    distance_expr = 6371000.0 * func.acos(
-        func.sin(lat_rad) * func.sin(db_lat_rad) +
-        func.cos(lat_rad) * func.cos(db_lat_rad) * func.cos(db_lon_rad - lon_rad)
-    )
+    distance_expr = build_distance_expr(latitude, longitude)
 
     try:
         nearby_meters = (
@@ -94,30 +104,23 @@ async def make_new_meter(
     force_add: bool = Form(False, description="Force add the customer while maybe it existed"),
     db: Session = Depends(get_db)
 ):
+    #Check customer exists regardless of force_add
+    check_exist_customer = (
+        db.query(Customer)
+        .filter(Customer.identity_number == identity_number)
+        .first()
+    )
+
+    if not check_exist_customer:
+        raise HTTPException(
+            status_code=400,
+            detail="Customer id is not existed!"
+        )
+
     #Check existed meter with the same owner
     if not force_add:
         #Distance function
-        lat_rad = func.radians(latitude)
-        lon_rad = func.radians(longitude)
-        db_lat_rad = func.radians(Meter.latitude)
-        db_lon_rad = func.radians(Meter.longitude)
-        
-        distance_expr = 6371000.0 * func.acos(
-            func.sin(lat_rad) * func.sin(db_lat_rad) +
-            func.cos(lat_rad) * func.cos(db_lat_rad) * func.cos(db_lon_rad - lon_rad)
-        )
-
-        check_exist_customer = (
-            db.query(Customer)
-            .filter(Customer.identity_number==identity_number)
-            .all()
-        )
-
-        if not check_exist_customer:
-            raise HTTPException(
-                status_code=400,
-                detail="Customer id is not existed!"
-            )
+        distance_expr = build_distance_expr(latitude, longitude)
 
         check_exist_meter = (
             db.query(Meter, distance_expr.label("distance_m"))
@@ -137,7 +140,7 @@ async def make_new_meter(
                 })
             return {
                 "message": f"Another meter with the same owner already exists. Still save this new meter?",
-                "exist_meter": return_meter
+                "existed_meter": return_meter
             }
 
     #Save to database
@@ -159,3 +162,4 @@ async def make_new_meter(
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+

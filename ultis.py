@@ -12,10 +12,11 @@ security = HTTPBearer()
 def create_session_token(data: dict, admin: bool = False):
     if admin:
         expire_days = ADMIN_SESSION_TOKEN_EXPIRE_DAYS
-    expire_days = USER_SESSION_TOKEN_EXPIRE_DAYS
+    else:
+        expire_days = USER_SESSION_TOKEN_EXPIRE_DAYS
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(days=expire_days)
-    to_encode.update({"exp": expire})
+    to_encode.update({"exp": expire, "role": "admin" if admin else "user"})
     
     encoded_jwt = jwt.encode(to_encode, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
     return encoded_jwt
@@ -27,7 +28,9 @@ def check_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
         user_id = payload.get("sub")
 
         if user_id is None:
-            raise HTTPException(status_code=401, detail="Token payload invalid.")            
+            raise HTTPException(status_code=401, detail="Token payload invalid.")
+        if payload.get("role") != "user":
+            raise HTTPException(status_code=401, detail="Invalid session token.")
         return user_id
         
     except jwt.ExpiredSignatureError:
@@ -50,3 +53,9 @@ def to_utc(time: datetime):
     if time.tzinfo is None or time.utcoffset() is None:
         time = time.replace(tzinfo=timezone(timedelta(hours=TIME_ZONE)))
     return time.astimezone(timezone.utc)
+
+def to_local(time: datetime):
+    local_tz = timezone(timedelta(hours=TIME_ZONE))
+    if time.tzinfo is None or time.utcoffset() is None:
+        time = time.replace(tzinfo=timezone.utc)
+    return time.astimezone(local_tz)

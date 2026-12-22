@@ -16,7 +16,7 @@ class AdminAuth(AuthenticationBackend):
         username = form.get("username")
         password = form.get("password")
 
-        if username == admin_username and pwd_context.verify(password, admin_password_hash):
+        if username == admin_username and isinstance(password, str) and pwd_context.verify(password, admin_password_hash):
             admin_token = create_session_token(data={"sub": "admin"}, admin=True)
             request.session.update({"session_token": admin_token})
             return True            
@@ -32,7 +32,7 @@ class AdminAuth(AuthenticationBackend):
             return False
         try:
             payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-            if payload.get("sub") == "admin":
+            if payload.get("sub") == "admin" and payload.get("role") == "admin":
                 return True
             return False
             

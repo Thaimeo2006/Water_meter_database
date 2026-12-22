@@ -2,9 +2,8 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy import or_, and_, case
 from sqlalchemy.orm import Session, joinedload
 from database import Customer, Meter, MeterRecord
-from ultis import check_user, get_db
-from datetime import timezone, timedelta
-from config import TIME_ZONE, HOST
+from ultis import check_user, get_db, to_local
+from config import HOST
 
 router = APIRouter(
     prefix="/search",
@@ -107,7 +106,7 @@ async def search_record(
     if record.image_path:
         image_url = f"{HOST}{record.image_path}"
     
-    local_time = record.record_time.astimezone(timezone(timedelta(hours=TIME_ZONE)))
+    local_time = to_local(record.record_time)
     return {
         "Full name": record.meter.owner.name,
         "Identity number": record.meter.owner.identity_number,

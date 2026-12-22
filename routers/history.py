@@ -2,10 +2,9 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from fastapi.responses import StreamingResponse
 from database import Meter, MeterRecord
 from sqlalchemy.orm import Session, joinedload
-from ultis import check_user, get_db, to_utc
-from datetime import datetime, timezone, timedelta
+from ultis import check_user, get_db, to_utc, to_local
+from datetime import datetime
 from typing import Annotated
-from config import TIME_ZONE
 import pandas as pd
 import io
 
@@ -38,23 +37,25 @@ async def serve_history_summary(
 
     if month:
         try:
-            start_time = datetime.strptime(month, "%Y-%m")
+            month_start = datetime.strptime(month, "%Y-%m")
         except Exception as e:
             raise HTTPException(
                 status_code=400,
                 detail="Bad month data format."
             )
-        if start_time.month == 12:
-            end_time = datetime(start_time.year + 1, 1, 1)
+        if month_start.month == 12:
+            month_end = datetime(month_start.year + 1, 1, 1)
         else:
-            end_time = datetime(
-                start_time.year,
-                start_time.month + 1,
+            month_end = datetime(
+                month_start.year,
+                month_start.month + 1,
                 1
             )
+        start_time = to_utc(month_start)
+        end_time = to_utc(month_end)
         query = query.filter(
             MeterRecord.record_time >= start_time,
-            MeterRecord.record_time <= end_time
+            MeterRecord.record_time < end_time
         )
 
     else:
@@ -96,7 +97,7 @@ async def serve_history_summary(
             raise HTTPException(status_code=404, detail="No records found at this time.")
         excel_data = []
         for record in records:
-            local_time = record.record_time.astimezone(timezone(timedelta(hours=TIME_ZONE)))
+            local_time = to_local(record.record_time)
             excel_data.append({
                 "Full name": record.meter.owner.name,
                 "Identity number": record.meter.owner.identity_number,

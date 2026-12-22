@@ -5,7 +5,7 @@ from sqladmin import ModelView
 from wtforms import Form, StringField, PasswordField, FloatField
 from wtforms.validators import DataRequired, Optional, Regexp, Length
 from password_store import pwd_context
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 class UserForm(Form):
 
@@ -57,8 +57,7 @@ class UserAdmin(ModelView, model=User):
     icon = "fa-solid fa-user"
 
     column_details_list = [
-        User.username,
-        User.password_hash
+        User.username
     ]
 
     form = UserForm
@@ -75,7 +74,7 @@ class UserAdmin(ModelView, model=User):
             data["password_hash"] = pwd_context.hash(plain_password)
 
 class CustomerAdmin(ModelView, model=Customer):
-    column_list = [Customer.name, Customer.identity_number, Customer.address]
+    column_list = [Customer.name, Customer.identity_number, Customer.phone_number, Customer.card_id, Customer.address]
     column_default_sort = [(Customer.identity_number, False)]
     column_searchable_list = [Customer.name, Customer.identity_number]
     name = "Customer"
@@ -89,6 +88,8 @@ class CustomerAdmin(ModelView, model=Customer):
     column_details_list = [
         Customer.name, 
         Customer.identity_number, 
+        Customer.phone_number,
+        Customer.card_id,
         Customer.address,
         Customer.meters
     ]
@@ -97,6 +98,8 @@ class CustomerAdmin(ModelView, model=Customer):
     form_columns = [
         Customer.identity_number,
         Customer.name, 
+        Customer.phone_number,
+        Customer.card_id,
         Customer.address
     ]
 
@@ -141,19 +144,18 @@ class MeterRecordAdmin(ModelView, model=MeterRecord):
     }
     column_formatters_detail = {
         MeterRecord.image_path: lambda model, attribute: Markup(
-            f'<a href="/{model.image_path}" target="_blank">'
-            f'<img src="/{model.image_path}" style="max-height: 300px; border-radius: 8px; border: 1px solid #ccc; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">'
+            f'<a href="/{escape(model.image_path.replace("\\", "/"))}" target="_blank">'
+            f'<img src="/{escape(model.image_path.replace("\\", "/"))}" style="max-height: 300px; border-radius: 8px; border: 1px solid #ccc; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">'
             f'</a>'
         ) if model.image_path else "",
         
         MeterRecord.coordinates_path: lambda model, attribute: Markup(
-            f'<a href="/{model.coordinates_path}" target="_blank" style="padding: 8px 16px; background-color: #0d6efd; color: white; text-decoration: none; border-radius: 4px; display: inline-block;">'
+            f'<a href="/{escape(model.coordinates_path.replace("\\", "/"))}" target="_blank" style="padding: 8px 16px; background-color: #0d6efd; color: white; text-decoration: none; border-radius: 4px; display: inline-block;">'
             f'<i class="fa-solid fa-file-lines"></i> See .txt file'
             f'</a>'
         ) if model.coordinates_path else ""
     }
     column_sortable_list = [MeterRecord.record_time, MeterRecord.result]
-    column_default_sort = ("record_time", True) 
     name = "Meter record"
     name_plural = "Meter record list"
     icon = "fa-solid fa-droplet"
