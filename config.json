@@ -1,8 +1,11 @@
 {
+    "public_base_url": "https://api.terrahub.vn",
+    "timezone": "Asia/Ho_Chi_Minh",
     "jwt_algorithm": "HS256",
     "user_session_token_expire_days": 30,
     "admin_session_token_expire_days": 0.5,
     "time_zone": 7,
-    "default_radius_m": 15,
-    "default_limit_nearby_meters": 10
+    "default_radius_m": 1000,
+    "default_limit_nearby_meters": 20,
+    "default_day_between_two_same_records": 1
 }
